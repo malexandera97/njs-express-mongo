@@ -1,3 +1,8 @@
+// New Relic — debe ser el primer require en producción
+if (process.env.NODE_ENV === 'production') {
+  require('newrelic');
+}
+
 require('dotenv').config();
 
 const express = require('express');

@@ -196,4 +196,34 @@ router.post('/reset-password/:token', async (req, res) => {
   }
 });
 
+// ─── Google OAuth ────────────────────────────────────────────────────────────
+// GET /auth/google  — Iniciar flujo OAuth con Google
+router.get('/google',
+  passport.authenticate('google', { scope: ['profile', 'email'] })
+);
+
+// GET /auth/google/callback  — Google redirige aquí tras autenticar
+router.get('/google/callback',
+  passport.authenticate('google', {
+    failureRedirect: '/auth/login',
+    failureFlash: true
+  }),
+  (req, res) => res.redirect('/dashboard')
+);
+
+// ─── Facebook OAuth ───────────────────────────────────────────────────────────
+// GET /auth/facebook  — Iniciar flujo OAuth con Facebook
+router.get('/facebook',
+  passport.authenticate('facebook', { scope: ['email'] })
+);
+
+// GET /auth/facebook/callback  — Facebook redirige aquí
+router.get('/facebook/callback',
+  passport.authenticate('facebook', {
+    failureRedirect: '/auth/login',
+    failureFlash: true
+  }),
+  (req, res) => res.redirect('/dashboard')
+);
+
 module.exports = router;

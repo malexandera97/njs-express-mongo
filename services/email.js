@@ -1,48 +1,42 @@
 'use strict';
 const nodemailer = require('nodemailer');
+const sgMail    = require('@sendgrid/mail');
 
-let transporter = null;
+// ─── Selecciona el proveedor según el entorno ────────────────────────────────
+// Producción (NODE_ENV=production + SENDGRID_API_KEY) → SendGrid
+// Desarrollo/local                                    → Ethereal (sin config)
 
-async function getTransporter() {
-  if (transporter) return transporter;
-
-  if (process.env.SMTP_HOST) {
-    // Usar servidor SMTP real configurado en .env
-    transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: parseInt(process.env.SMTP_PORT) || 587,
-      secure: process.env.SMTP_PORT === '465',
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS
-      }
+async function sendMail({ to, subject, html }) {
+  if (process.env.NODE_ENV === 'production' && process.env.SENDGRID_API_KEY) {
+    // ── SendGrid (producción / Heroku) ──────────────────────────────────────
+    sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+    await sgMail.send({
+      from:    process.env.SENDGRID_FROM || 'no-reply@bikerental.hn',
+      to, subject, html
     });
+    console.log(`📧  Email enviado vía SendGrid a ${to}`);
   } else {
-    // Usar cuenta de prueba Ethereal (no requiere configuración)
+    // ── Ethereal (local / desarrollo) ──────────────────────────────────────
     const testAccount = await nodemailer.createTestAccount();
-    transporter = nodemailer.createTransport({
+    const transport   = nodemailer.createTransport({
       host: 'smtp.ethereal.email',
       port: 587,
-      auth: {
-        user: testAccount.user,
-        pass: testAccount.pass
-      }
+      auth: { user: testAccount.user, pass: testAccount.pass }
     });
-    console.log('\n📧  Email configurado con cuenta de prueba Ethereal:');
-    console.log('    Usuario :', testAccount.user);
-    console.log('    Ver emails en: https://ethereal.email\n');
+    const info = await transport.sendMail({
+      from: '"Bike Rental Tegucigalpa" <no-reply@bikerental.hn>',
+      to, subject, html
+    });
+    console.log('\n📧  Email de prueba (Ethereal):');
+    console.log('    Para:', to);
+    console.log('    Preview:', nodemailer.getTestMessageUrl(info), '\n');
   }
-
-  return transporter;
 }
 
 // ─── Email de bienvenida con link de verificación ───────────────────────────
 async function sendVerificationEmail(email, token, baseUrl) {
-  const transport = await getTransporter();
   const verifyUrl = `${baseUrl}/auth/verify/${token}`;
-
-  const info = await transport.sendMail({
-    from: '"Bike Rental Tegucigalpa" <no-reply@bikerental.hn>',
+  return sendMail({
     to: email,
     subject: '¡Bienvenido! Verifica tu cuenta — Bike Rental',
     html: `
@@ -70,22 +64,12 @@ async function sendVerificationEmail(email, token, baseUrl) {
       </div>
     `
   });
-
-  const previewUrl = nodemailer.getTestMessageUrl(info);
-  if (previewUrl) {
-    console.log('📬  Preview email de verificación:', previewUrl);
-  }
-
-  return info;
 }
 
 // ─── Email de recuperación de contraseña ────────────────────────────────────
 async function sendPasswordResetEmail(email, token, baseUrl) {
-  const transport = await getTransporter();
   const resetUrl = `${baseUrl}/auth/reset-password/${token}`;
-
-  const info = await transport.sendMail({
-    from: '"Bike Rental Tegucigalpa" <no-reply@bikerental.hn>',
+  return sendMail({
     to: email,
     subject: 'Recuperación de contraseña — Bike Rental',
     html: `
@@ -113,13 +97,6 @@ async function sendPasswordResetEmail(email, token, baseUrl) {
       </div>
     `
   });
-
-  const previewUrl = nodemailer.getTestMessageUrl(info);
-  if (previewUrl) {
-    console.log('📬  Preview email de recuperación:', previewUrl);
-  }
-
-  return info;
 }
 
 module.exports = { sendVerificationEmail, sendPasswordResetEmail };
