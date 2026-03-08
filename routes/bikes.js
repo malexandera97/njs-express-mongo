@@ -3,6 +3,10 @@ const router = express.Router();
 const mongoose = require('mongoose');
 const Bike = require('../models/Bike');
 const inMemoryBikes = require('../data/bikes');
+const { jwtAuth } = require('../middleware/jwtAuth');
+
+// Protege todos los endpoints de bicicletas con JWT
+router.use(jwtAuth);
 
 // Comprueba si Mongoose esta conectado para decidir usar BD o memoria
 function isDbConnected() {

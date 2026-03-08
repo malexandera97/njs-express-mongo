@@ -3,8 +3,12 @@ const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const app = require('../app');
 const Bike = require('../models/Bike');
+const User = require('../models/User');
 
 let mongoServer;
+let authToken;
+
+const testUser = { email: 'test@bikerental.hn', password: 'pass1234' };
 
 const sampleBike = {
   model: 'Trek FX 3',
@@ -22,6 +26,11 @@ beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
   const uri = mongoServer.getUri() + 'red_bicicletas';
   await mongoose.connect(uri);
+
+  // Crear usuario de prueba y obtener JWT
+  await request(app).post('/api/auth/register').send(testUser);
+  const loginRes = await request(app).post('/api/auth/login').send(testUser);
+  authToken = loginRes.body.token;
 });
 
 afterAll(async () => {
@@ -35,9 +44,20 @@ beforeEach(async () => {
 });
 
 // ---------------------------------------------------------------------------
+describe('Autenticación JWT — acceso denegado sin token', () => {
+  test('Retorna 401 al acceder sin token', async () => {
+    const res = await request(app).get('/api/bikes');
+    expect(res.statusCode).toBe(401);
+    expect(res.body.error).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
 describe('GET /api/bikes - Obtener todas las bicicletas', () => {
   test('Retorna 200 y un arreglo vacío cuando no hay bicicletas', async () => {
-    const res = await request(app).get('/api/bikes');
+    const res = await request(app)
+      .get('/api/bikes')
+      .set('Authorization', `Bearer ${authToken}`);
 
     expect(res.statusCode).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
@@ -47,7 +67,9 @@ describe('GET /api/bikes - Obtener todas las bicicletas', () => {
   test('Retorna 200 y la lista de bicicletas existentes', async () => {
     await Bike.create(sampleBike);
 
-    const res = await request(app).get('/api/bikes');
+    const res = await request(app)
+      .get('/api/bikes')
+      .set('Authorization', `Bearer ${authToken}`);
 
     expect(res.statusCode).toBe(200);
     expect(res.body.length).toBe(1);
@@ -61,6 +83,7 @@ describe('POST /api/bikes - Crear una bicicleta', () => {
   test('Retorna 201 y la bicicleta creada', async () => {
     const res = await request(app)
       .post('/api/bikes')
+      .set('Authorization', `Bearer ${authToken}`)
       .send(sampleBike);
 
     expect(res.statusCode).toBe(201);
@@ -73,6 +96,7 @@ describe('POST /api/bikes - Crear una bicicleta', () => {
   test('Retorna 400 si faltan campos requeridos', async () => {
     const res = await request(app)
       .post('/api/bikes')
+      .set('Authorization', `Bearer ${authToken}`)
       .send({ model: 'Solo modelo, sin brand ni location' });
 
     expect(res.statusCode).toBe(400);
@@ -85,7 +109,9 @@ describe('GET /api/bikes/:id - Obtener una bicicleta por ID', () => {
   test('Retorna 200 y la bicicleta correspondiente', async () => {
     const bike = await Bike.create(sampleBike);
 
-    const res = await request(app).get(`/api/bikes/${bike._id}`);
+    const res = await request(app)
+      .get(`/api/bikes/${bike._id}`)
+      .set('Authorization', `Bearer ${authToken}`);
 
     expect(res.statusCode).toBe(200);
     expect(res.body._id).toBe(String(bike._id));
@@ -95,7 +121,9 @@ describe('GET /api/bikes/:id - Obtener una bicicleta por ID', () => {
   test('Retorna 404 si el ID no existe', async () => {
     const fakeId = new mongoose.Types.ObjectId();
 
-    const res = await request(app).get(`/api/bikes/${fakeId}`);
+    const res = await request(app)
+      .get(`/api/bikes/${fakeId}`)
+      .set('Authorization', `Bearer ${authToken}`);
 
     expect(res.statusCode).toBe(404);
     expect(res.body.error).toBeDefined();
@@ -109,6 +137,7 @@ describe('PUT /api/bikes/:id - Actualizar una bicicleta', () => {
 
     const res = await request(app)
       .put(`/api/bikes/${bike._id}`)
+      .set('Authorization', `Bearer ${authToken}`)
       .send({ color: 'Verde', available: false });
 
     expect(res.statusCode).toBe(200);
@@ -121,6 +150,7 @@ describe('PUT /api/bikes/:id - Actualizar una bicicleta', () => {
 
     const res = await request(app)
       .put(`/api/bikes/${fakeId}`)
+      .set('Authorization', `Bearer ${authToken}`)
       .send({ color: 'Negro' });
 
     expect(res.statusCode).toBe(404);
@@ -132,7 +162,9 @@ describe('DELETE /api/bikes/:id - Eliminar una bicicleta', () => {
   test('Retorna 200 y confirma la eliminación', async () => {
     const bike = await Bike.create(sampleBike);
 
-    const res = await request(app).delete(`/api/bikes/${bike._id}`);
+    const res = await request(app)
+      .delete(`/api/bikes/${bike._id}`)
+      .set('Authorization', `Bearer ${authToken}`);
 
     expect(res.statusCode).toBe(200);
     expect(res.body.message).toBe('Bicicleta eliminada');
@@ -142,14 +174,18 @@ describe('DELETE /api/bikes/:id - Eliminar una bicicleta', () => {
   test('Retorna 404 al intentar eliminar un ID inexistente', async () => {
     const fakeId = new mongoose.Types.ObjectId();
 
-    const res = await request(app).delete(`/api/bikes/${fakeId}`);
+    const res = await request(app)
+      .delete(`/api/bikes/${fakeId}`)
+      .set('Authorization', `Bearer ${authToken}`);
 
     expect(res.statusCode).toBe(404);
   });
 
   test('La bicicleta ya no existe en la base después de eliminarla', async () => {
     const bike = await Bike.create(sampleBike);
-    await request(app).delete(`/api/bikes/${bike._id}`);
+    await request(app)
+      .delete(`/api/bikes/${bike._id}`)
+      .set('Authorization', `Bearer ${authToken}`);
 
     const found = await Bike.findById(bike._id);
     expect(found).toBeNull();
